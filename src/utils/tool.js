@@ -46,12 +46,18 @@ export const timeFormat = (time) => {
     return `${hour} : ${minute} : ${second}`
 }
 
+/**
+ * 金额：分 → 元的两位小数字符串。
+ *
+ * ⚠️ 原来写的是 `if (item)` 判断真值 —— 0 是 falsy，会走兜底返回 '0'，
+ * 于是「无优惠 / 免费课程」在页面上显示成「¥0」而不是「¥0.00」，
+ * 详情页的优惠金额还一度出现「-¥0」（负号 + 缺小数）。这里改成数值判断：
+ *   undefined / null / '' / NaN → '0'（请求没回来时的兜底）
+ *   0 → '0.00'（合法金额，要补齐两位）
+ */
 export const amountConversion = (item) => {
-  let amount = '0'
-  if (item){
-    amount = (item / 100).toFixed(2)
-  } 
-  return amount
+  const n = Number(item)
+  return Number.isFinite(n) ? (n / 100).toFixed(2) : '0'
 }
 
 /**

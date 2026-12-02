@@ -1,76 +1,164 @@
-// 我的订单 - 列表
+// 我的订单 - 列表（卡片式）
+// 页面底改浅灰：白卡片铺在纯白底上只能靠一根边框区分，层次会糊成一片。
+// 特异性要压过 index.scss 里的 `.personalWrapper .content`（那边定义在 @use 之后），
+// 所以这里用三级类名，不能只写 `.myOrderWrapper.content`
+.personalWrapper .myOrderWrapper.content{
+    background: #F6F7F9;
+}
 .myOrderWrapper{
-    .table{
-        margin-top: 37px;
+    .orderList{
+        margin-top: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
         // 翻页静默刷新：旧列表变淡表示「正在换」，不闪加载提示
         &.refreshing{
             opacity: .45;
             pointer-events: none;
             transition: opacity .15s;
         }
-        .tabHead, .tabInfo,.tabCont > .orderList{
-            display: flex;
-            background: var(--color-background1);
-            
-            font-size: 14px;
-            line-height: 50px;
-            padding: 0 25px 0 30px;
-            margin-bottom: 40px;
-            span{
-                min-width: 100px;
-                text-align: center;
-            }
+    }
+    // 一单一张卡
+    .orderCard{
+        background: #fff;
+        border: 1px solid rgba(27, 75, 107, .08);
+        border-radius: 12px;
+        overflow: hidden;
+        transition: border-color .18s, box-shadow .18s;
+        &:hover{
+            border-color: rgba(27, 75, 107, .16);
+            box-shadow: 0 4px 16px rgba(27, 75, 107, .06);
         }
-        .tabHead{
-            font-weight: 600;
+    }
+    // 卡头：时间 + 单号 + 状态
+    .ocHead{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 12px 20px;
+        // 比卡身深一档：卡头承载「这单是谁、到哪一步了」的元信息，
+        // 底色压一层就能和下面的课程内容分开，不用再加一条实线
+        background: #F7F9FB;
+        border-bottom: 1px solid rgba(27, 75, 107, .07);
+    }
+    .ocMeta{
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        min-width: 0;
+        font-size: 13px;
+        color: #8A9299;
+        .ocTime{
+            color: #6B757D;
+            font-variant-numeric: tabular-nums;
         }
-        .tabInfo{
+        .ocNo{
+            font-variant-numeric: tabular-nums;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+    }
+    // 状态标签：分档配色，一眼区分「还没付 / 付完了 / 结束了」
+    .ocStatus{
+        flex: none;
+        height: 22px;
+        line-height: 22px;
+        padding: 0 10px;
+        border-radius: 11px;
+        font-size: 12px;
+        font-weight: 500;
+        &.is-pending{ color: #B26A00; background: #FDF3E2; }
+        &.is-paid{ color: #1B4B6B; background: #E9F1F7; }
+        &.is-done{ color: #2E7D4F; background: #E8F5EC; }
+        &.is-signed{ color: #2E7D4F; background: #E8F5EC; }
+        &.is-closed{ color: #8A9299; background: #F0F2F4; }
+        &.is-refund{ color: #8A9299; background: #F0F2F4; }
+        &.is-timeout{ color: #C0392B; background: #FBEAE8; }
+    }
+    .ocBody{
+        padding: 2px 20px;
+    }
+    // 卡脚：金额 + 操作
+    .ocFoot{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 20px;
+        border-top: 1px dashed rgba(27, 75, 107, .10);
+    }
+    .ocAmount{
+        display: flex;
+        align-items: baseline;
+        gap: 22px;
+        font-size: 13px;
+        color: #8A9299;
+        em{
+            font-style: normal;
+            margin-left: 5px;
+            font-family: var(--font-serif);
+            font-size: 18px;
+            color: #19232B;
+        }
+        // 实付是这单真正花掉的钱，给主色；合计弱一档
+        .ocReal{
+            color: var(--color-main);
+        }
+    }
+    .ocActs{
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: none;
+    }
+    // 按钮：ghost = 次要（描边），primary = 主操作（实心）。
+    // 原来所有按钮共用一套 .bt 样式，主次不分，用户得逐个读文案才知道该点哪个
+    .ocBtn{
+        height: 32px;
+        padding: 0 16px;
+        border-radius: 16px;
+        border: 1px solid transparent;
+        font-size: 13px;
+        line-height: 1;
+        cursor: pointer;
+        transition: background-color .16s, border-color .16s, color .16s;
+        &.ghost{
             background: #fff;
-            border: 1px solid #EEEEEE;
-            margin-bottom: 0px;
-            .time{
-                margin-right: 40px;
+            border-color: rgba(27, 75, 107, .18);
+            color: #3D4852;
+            &:hover{
+                border-color: var(--color-main);
+                color: var(--color-main);
             }
         }
-        .tabCont{
-            .orderList{
-                background: #fff;
-                align-items: center;
-                margin-bottom: 0;
-                padding:15px 25px 15px 30px ;
-                .btCont{
-                    display: flex;
-                    flex-direction: column;
-                    .bt{
-                        font-size: 14px;
-                        border-radius: 20px;
-                        margin-bottom: 5px;
-                    }/*
-                    .bt:first-child{
-                        margin-bottom: 15px;
-                    }
-                    .bt:last-child{
-                        margin-bottom: 0px;
-                    }*/
-                }
+        &.primary{
+            background: var(--color-main);
+            color: #fff;
+            &:hover{
+                background: var(--color-hover);
             }
-            border-left: 1px solid #EEEEEE;
-            border-right: 1px solid #EEEEEE;
-            border-bottom: 1px solid #EEEEEE;
         }
-        .alignLeft{
-            text-align: left !important;
+    }
+    // 空状态：独立一张白卡，和订单卡同一套边框圆角
+    .emptyTip{
+        padding: 64px 0;
+        text-align: center;
+        background: #fff;
+        border: 1px solid rgba(27, 75, 107, .08);
+        border-radius: 12px;
+        .etTitle{
+            font-size: 15px;
+            color: #3D4852;
         }
-        // 空状态：列表为空时显示。边框与 .tabCont 对齐，让它看起来像表格的「空行」
-        .emptyTip{
-            padding: 60px 0;
-            text-align: center;
-            font-size: 14px;
-            color: #80878C;
-            background: #fff;
-            border-left: 1px solid #EEEEEE;
-            border-right: 1px solid #EEEEEE;
-            border-bottom: 1px solid #EEEEEE;
+        .etDesc{
+            margin-top: 8px;
+            font-size: 13px;
+            color: #8A9299;
+            a{
+                color: var(--color-main);
+            }
         }
     }
     .pageination{
@@ -79,80 +167,269 @@
     }
 }
 // 我的订单 - 详情
+// 页面底改浅灰，两张白卡浮起来（同列表页）。三级类名是为了压过
+// index.scss 的 `.personalWrapper .content`（那边定义在 @use 之后，同特异性后者胜）
+.personalWrapper .myOrderDetailsWrapper{
+    background: #F6F7F9;
+}
 .myOrderDetailsWrapper{
-    .label{
-        font-size: 14px;
-        color: #19232B;
-        margin: 8px 0;
-        span{
-            font-weight: 600;
-            font-size: 20px;
-            color: #19232B;
-            margin-right: 10px;
+    // 卡片：和订单列表的 .orderCard 同一套边框圆角
+    .odCard{
+        border-radius: 12px;
+        border: 1px solid rgba(27, 75, 107, .08);
+        & + .odCard{
+            margin-top: 16px;
         }
     }
-    .orderTit{
-        line-height: 60px;
-        font-weight: 600;
-        font-size: 20px;
-        color: #7F878C;
-    }
-    .linePint{
+    // 卡头：标题 + 状态，下面一行单号 / 下单时间 / 支付时间
+    .odHead{
         display: flex;
-        .nodePoint{
-            width: 20%;
-            position: relative;
-            text-align: center;
-            .pintTit{
-                color: var(--color-main);
-            }
-            .circular{
-                position: relative;
-                margin: 10px auto 15px auto;
-                width: 11px;
-                height: 11px;
-                background: #FFFFFF;
-                border: 2px solid var(--color-main);
-                border-radius: 11px;
-                z-index: 2;
-            }
-            .time{
-                font-size: 12px;
-                color: #80878C;
-                line-height: 20px;
-            }
-            &::after{
-                position: absolute;
-                content: '';
-                display: inline-block;
-                top:37px;
-                left: 50%;
-                width: 100%;
-                height: 1px;
-                background-color: var(--color-main);
-            }
-            &:last-child{
-                &::after{
-                    display: none;
-                }
-            }
+        flex-direction: column;
+        gap: 10px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid rgba(27, 75, 107, .06);
+    }
+    .odTitle{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        h2{
+            margin: 0;
+            font-size: 20px;
+            font-weight: 600;
+            color: #19232B;
         }
     }
-    .info{
+    .odTitleLeft{
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    // 状态标签：与订单列表页共用同一套色档
+    .odStatus{
+        height: 22px;
+        line-height: 22px;
+        padding: 0 10px;
+        border-radius: 11px;
+        font-size: 12px;
+        font-weight: 500;
+        &.is-pending{ color: #B26A00; background: #FDF3E2; }
+        &.is-paid{ color: #1B4B6B; background: #E9F1F7; }
+        &.is-done{ color: #2E7D4F; background: #E8F5EC; }
+        &.is-signed{ color: #2E7D4F; background: #E8F5EC; }
+        &.is-closed{ color: #8A9299; background: #F0F2F4; }
+        &.is-refund{ color: #8A9299; background: #F0F2F4; }
+    }
+    .odMeta{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        font-size: 13px;
+        color: #8A9299;
+        b{
+            font-weight: 400;
+            color: #3D4852;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+    // 进度条
+    .steps{
+        display: flex;
+        padding: 32px 0 4px;
+    }
+    .step{
+        flex: 1;
+        position: relative;
+        text-align: center;
+        // 连接线从上一个圆点中心画到本圆点中心：right:50% 让线结束在自身中心。
+        // 原来是从 left:50% 往右画 100%，线直接穿过下一个圆点，且第一个节点没有线、
+        // 最后一个节点后面还拖出去一截
+        &::before{
+            content: '';
+            position: absolute;
+            top: 6px;
+            right: 50%;
+            width: 100%;
+            height: 2px;
+            background: #E8EBEE;
+        }
+        &:first-child::before{
+            display: none;
+        }
+        &.done::before{
+            background: var(--color-main);
+        }
+    }
+    .dot{
+        position: relative;
+        z-index: 1;
+        width: 14px;
+        height: 14px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid #D5DBE0;
+    }
+    .step.done .dot{
+        background: var(--color-main);
+        border-color: var(--color-main);
+    }
+    // 当前节点加一圈光晕：不用让用户自己数「哪个点最亮」
+    .step.current .dot{
+        box-shadow: 0 0 0 4px rgba(27, 75, 107, .18);
+    }
+    .stepName{
+        margin-top: 12px;
         font-size: 14px;
-        line-height: 40px;
+        color: #8A9299;
+    }
+    .step.done .stepName{
+        color: #19232B;
+        font-weight: 500;
+    }
+    .stepTime{
+        margin-top: 4px;
+        font-size: 12px;
+        color: #A3AAB0;
+        font-variant-numeric: tabular-nums;
+    }
+    // 区块标题
+    .odSecTitle{
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #19232B;
+    }
+    // 课程行
+    .courseRow{
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 0;
+        & + &{
+            border-top: 1px dashed rgba(27, 75, 107, .08);
+        }
+        img{
+            width: 96px;
+            height: 54px;
+            flex: none;
+            border-radius: 8px;
+            object-fit: cover;
+            cursor: pointer;
+            background: var(--color-background1);
+        }
+    }
+    .crMain{
+        flex: 1;
+        min-width: 0;
+    }
+    .crName{
+        font-size: 15px;
+        font-weight: 500;
+        color: #19232B;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .crMeta{
+        margin-top: 4px;
+        font-size: 13px;
+        color: #8A9299;
+    }
+    .crPay{
+        flex: none;
+        width: 150px;
+        text-align: right;
+        font-size: 13px;
+        color: #8A9299;
+        em{
+            margin-left: 6px;
+            font-style: normal;
+            font-family: var(--font-serif);
+            font-size: 16px;
+            color: #19232B;
+        }
+    }
+    .crAct{
+        flex: none;
+        width: 72px;
+        text-align: right;
+    }
+    .linkBtn{
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 13px;
+        color: var(--color-main);
+        cursor: pointer;
+        &:hover{
+            text-decoration: underline;
+        }
+    }
+    .crNone{
+        font-size: 13px;
+        color: #C3C9CE;
+    }
+    // 金额汇总：右对齐的小面板，实付是这单的结论。
+    // width: fit-content + margin-left:auto 让面板只包住内容并贴右下 ——
+    // 用默认的块级宽度会变成一条横跨整卡的灰带，内容全挤在右端，看着像没排完
+    .sumBox{
+        width: fit-content;
+        margin: 12px 0 0 auto;
+        padding: 18px 20px;
+        background: #F7F9FB;
+        border-radius: 10px;
         display: flex;
         flex-direction: column;
         align-items: flex-end;
-        padding-top: 40px;
-        .fx{
-            align-items: top;
-            line-height: 22px;
-        }
-        .pirc{
-            display: inline-block;
-            width: 120px;
+        gap: 10px;
+    }
+    .sumRow{
+        display: flex;
+        align-items: baseline;
+        gap: 20px;
+        font-size: 13px;
+        color: #8A9299;
+        // 标签定宽右对齐：不定宽时「优惠券」比「订单总价」短两个字，
+        // 每行标签的右边缘就参差不齐，整块看着像没对齐
+        span{
+            flex: none;
+            width: 68px;
             text-align: right;
+        }
+        em{
+            min-width: 120px;
+            text-align: right;
+            font-style: normal;
+            font-family: var(--font-serif);
+            font-size: 15px;
+            color: #3D4852;
+            font-variant-numeric: tabular-nums;
+        }
+        &.isTotal{
+            padding-top: 10px;
+            border-top: 1px dashed rgba(27, 75, 107, .10);
+            span{
+                color: #19232B;
+            }
+            em{
+                font-size: 22px;
+                color: var(--color-main);
+            }
+        }
+        // 优惠券文案是中文说明，不该套衬线数字字体
+        .sumMuted{
+            font-family: inherit;
+            font-size: 13px;
+            color: #A3AAB0;
+        }
+        .sumCoupon{
+            max-width: 320px;
+            line-height: 1.5;
+            font-family: inherit;
+            font-size: 13px;
         }
     }
     .refundCont{

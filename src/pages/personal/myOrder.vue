@@ -20,38 +20,57 @@
     <div class="nodata" v-else-if="status === 'loading'">
       <span class="tipText fadeInDelay">正在加载订单…</span>
     </div>
-    <div class="table" v-else-if="status === 'ok'" :class="{ refreshing }">
-      <div class="tabHead">
-        <span class="fx-1 alignLeft">课程信息</span><span>订单金额</span><span>实付金额</span><span>交易状态</span><span>操作</span>
-      </div>
-      <div class="marg-bt-20" v-for="(item, index) in orderListData" :key="item.id">
-        <div class="tabInfo">
-          <div><span class="time alignLeft">{{item.createTime}}</span>订单号：{{item.id}}</div>
-        </div>
-        <div class="tabCont">
-          <div class="orderList">
-            <div class="fx-1 alignLeft" >
-              <OrderCards :data="it" v-for="it in item.details" :key="it.courseId"></OrderCards>
-            </div>
-            <span>{{amountConversion(item.totalAmount)}}</span><span>{{amountConversion(item.realAmount)}}</span><span>{{orderStatus(item)}}</span>
-            <span class="btCont">
-              <span class="bt" v-if="isOrderPay(item)">评价课程</span>
-              <span @click="() => $router.push({name: 'myOrderDetails',query: {id:item.id}})" class="bt bt-grey1">查看订单</span>
-              <span v-if="item.status == 1 " @click="cancelOrderHandle(item)" class="bt bt-grey">取消订单</span>
-              <!-- 去支付必须同时看 canPay：超时后到定时任务关单之间有个窗口，
-                   status 还是 1，但支付接口已经会拒绝，只按 status 显示就会出现
-                   「按钮能点、点进去说已超时」 -->
-              <span v-if="item.status == 1 && item.canPay" @click="() => $router.push({path: '/pay/payment',query: {orderId:item.id}})" class="bt">去支付</span>
-              <span v-if="item.status == 3 || item.status == 5"  @click="delOrderHandle(item)" class="bt bt-grey1">删除订单</span>
-            </span>
+    <!-- 订单列表：一单一张卡。
+         原来是「flex 模拟表格」——表头 5 列（课程信息/订单金额/实付金额/交易状态/操作）
+         配 min-width:100px 的列宽，课程多的时候金额和状态挤在中间、按钮在右边竖着堆两行，
+         列对不齐、扫读时眼睛要来回跳。卡片式把「这单是什么 / 花了多少 / 能做什么」
+         收进一个封闭区块，一屏扫下来每张卡的结构完全一致。 -->
+    <div class="orderList" v-else-if="status === 'ok'" :class="{ refreshing }">
+      <article class="orderCard" v-for="item in orderListData" :key="item.id">
+        <!-- 卡头：左侧是这单的身份（时间 + 单号），右侧是状态。
+             状态放右边而不是塞在金额列里 —— 它是「这单到哪一步了」，属于整单的结论 -->
+        <header class="ocHead">
+          <div class="ocMeta">
+            <span class="ocTime">{{ item.createTime }}</span>
+            <span class="ocNo">订单号 {{ item.id }}</span>
           </div>
+          <span class="ocStatus" :class="statusClass(item)">{{ orderStatus(item) }}</span>
+        </header>
+
+        <!-- 卡身：一单可能有多门课，OrderCards 内部用虚线分隔 -->
+        <div class="ocBody">
+          <OrderCards v-for="it in item.details" :key="it.courseId" :data="it"></OrderCards>
         </div>
-      </div>
+
+        <!-- 卡脚：金额在左、操作在右。
+             操作按钮从右往左按「重要程度」排：主操作（去支付/评价）永远最右，
+             次要操作（查看/取消/删除）在它左边，用户不用每次重新找主按钮在哪 -->
+        <footer class="ocFoot">
+          <div class="ocAmount">
+            <span>合计<em>¥{{ amountConversion(item.totalAmount) }}</em></span>
+            <span>实付<em class="ocReal">¥{{ amountConversion(item.realAmount) }}</em></span>
+          </div>
+          <div class="ocActs">
+            <button class="ocBtn ghost" v-if="item.status == 1" @click="cancelOrderHandle(item)">取消订单</button>
+            <button class="ocBtn ghost" v-if="item.status == 3 || item.status == 5" @click="delOrderHandle(item)">删除订单</button>
+            <button class="ocBtn ghost" @click="() => $router.push({name: 'myOrderDetails',query: {id:item.id}})">查看订单</button>
+            <!-- 去支付必须同时看 canPay：超时后到定时任务关单之间有个窗口，
+                 status 还是 1，但支付接口已经会拒绝，只按 status 显示就会出现
+                 「按钮能点、点进去说已超时」 -->
+            <button class="ocBtn primary" v-if="item.status == 1 && item.canPay" @click="() => $router.push({path: '/pay/payment',query: {orderId:item.id}})">去支付</button>
+            <button class="ocBtn primary" v-if="isOrderPay(item)" @click="commentTip">评价课程</button>
+          </div>
+        </footer>
+      </article>
+
       <!-- 空状态：没有数据时只显示表头，看起来像功能坏了，这里补一句明确提示。
            必须等 loading 结束再判断，否则首次进入会先闪一下「暂无相关订单」。
            ⚠️ 还必须是「真的请求成功且列表为空」—— 失败时走上面的错误面板，
-           不能在这里说「暂无订单」 -->
-      <div class="emptyTip" v-if="status === 'ok' && !hasData">暂无相关订单</div>
+           不能在这里说「暂无订单」（外层 v-else-if 已经保证 status === 'ok'） -->
+      <div class="emptyTip" v-if="!hasData">
+        <p class="etTitle">暂无相关订单</p>
+        <p class="etDesc">换一个状态看看，或者去<router-link to="/main/index">发现课程</router-link></p>
+      </div>
     </div>
     <div class="pageination" v-show="count > 0">
       <el-pagination
@@ -222,9 +241,32 @@ function orderStatus(item) {
   }
   return data
 }
+/**
+ * 状态标签的配色档位。
+ * 不复用 orderStatus() 返回的中文去匹配 —— 文案一改配色就断；
+ * 这里直接看 status 原值。超时单独一档：状态还是「待支付」，但已经付不了了，
+ * 视觉上要比待支付更「失效」，否则用户会以为还能付。
+ */
+const statusClass = (item) => {
+  if (item.status === 1 && item.canPay === false) return 'is-timeout'
+  return {
+    1: 'is-pending',
+    2: 'is-paid',
+    3: 'is-closed',
+    4: 'is-done',
+    5: 'is-signed',
+    6: 'is-refund'
+  }[item.status] || 'is-closed'
+}
+/**
+ * 评价课程：评价接口还没做（原版这个按钮也没有任何行为，点了没反应）。
+ * 现在它是实心主按钮，点下去必须有反馈，否则用户会以为页面卡住了。
+ */
+const commentTip = () => {
+  ElMessage({ message: '课程评价功能即将上线', type: 'info' })
+}
 // 取消订单
-const cancelOrderHandle = async (item) => {
-  ElMessageBox.confirm(
+const cancelOrderHandle = async (item) => {  ElMessageBox.confirm(
         `是否确认取消该订单吗？`,
         '取消订单',
         {
