@@ -89,13 +89,15 @@ const fullTerm = (item) => {
   position: relative;
   overflow: hidden;
   background: #FFFFFF;
-  border: 1px solid var(--color-background2);
+  border: 1px solid rgba(27, 75, 107, .08);
   border-left: none;
-  border-radius: 8px;
-  transition: border-color .18s, box-shadow .18s;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(27, 75, 107, .04);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
   &:hover{
+    transform: translateY(-2px);
     border-color: var(--color-main-light2);
-    box-shadow: 0 4px 14px rgba(27, 75, 107, .07);
+    box-shadow: 0 8px 20px rgba(27, 75, 107, .09);
   }
   /* 即将过期：卡片描边跟着转暖，配合下面那行橙色的「N 天后到期」 */
   &.is-soon{
@@ -119,18 +121,23 @@ const fullTerm = (item) => {
       background: var(--color-background3);
       color: var(--color-font3);
     }
-    /* 不能用的券没有 hover 反馈，否则又暗示「可以点」 */
+    /* 不能用的券没有 hover 反馈，否则又暗示「可以点」；
+       transform 归零抵消卡片的悬停上浮 */
     &:hover{
-      border-color: var(--color-background2);
-      box-shadow: none;
+      transform: none;
+      border-color: rgba(27, 75, 107, .08);
+      box-shadow: 0 1px 4px rgba(27, 75, 107, .04);
     }
   }
   .price{
     flex: none;
-    width: 118px;
-    /* 票根图是 334×300 的 svg，这里按 118 宽拉伸。原来 138×124 把卡宽的四成给了面额，
-       而用户在这个页面的动作是「挑一张用」，第一眼该看到的是券名，不是面额 */
-    background: url('@/assets/bg_yhq1.svg') left center no-repeat;
+    width: 128px;
+    /* 票根图是 334×300 的 svg，按宽度拉伸铺满。118px 时「打8折，不超过100元」
+       一行放不下会折成三行，128px 至少收成两行；
+       叠一层光效渐变（配方同领券中心的价签）：左上提亮、右下压暗，票根有体积感 */
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .08) 100%),
+      url('@/assets/bg_yhq1.svg') left center no-repeat;
     background-size: 100% 100%;
     display: flex;
     flex-direction: column;
@@ -146,9 +153,9 @@ const fullTerm = (item) => {
       line-height: 38px;
     }
     .desc{
-      padding: 0 10px;
+      padding: 0 12px;
       text-align: center;
-      line-height: 15px;
+      line-height: 16px;
     }
   }
   .info{
@@ -234,6 +241,23 @@ const fullTerm = (item) => {
       border-radius: 15px;
       font-size: 12px;
       text-align: center;
+      transition: background-color .15s ease, box-shadow .15s ease;
+    }
+    /* 去使用：白底主色描边，与领券中心「去使用」同款。
+       覆盖全局 .bt 的实心深蓝底 —— 这页每张卡都挂着同一个按钮，
+       实心大蓝豆一颗接一颗，视觉重量全压在按钮上，券面反而没人看 */
+    span.bt{
+      background: #FFFFFF;
+      color: var(--color-main);
+      box-shadow: inset 0 0 0 1px rgba(27, 75, 107, .28);
+      &:hover{
+        background: rgba(27, 75, 107, .05);
+        color: var(--color-main);
+      }
+      &:active{
+        background: rgba(27, 75, 107, .10);
+        color: var(--color-main);
+      }
     }
   }
 }

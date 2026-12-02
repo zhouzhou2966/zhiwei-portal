@@ -1,11 +1,15 @@
 <!-- 首页 - 选择优惠券 -->
 <template>
   <div class="discountChoiceWrapper">
-    <!-- 面包屑和「我的优惠券」反向入口放同一行：
-         领券页原来是条死路 —— 领完只能关掉，想看自己领了什么得自己去顶栏「学习」里翻 -->
+    <!-- 页头：单行「领券中心 + 我的优惠券 / 兑换优惠码」，左右各缩进 50px 与下方卡片区对齐 ——
+         不对齐时标题悬在容器边缘、卡片却内缩 50px，整页看着发飘（yyt 2026-12-02 反馈）。
+         兑换码是「获取券」的动作，和领取同类，入口归到这里（原来挂在「我的优惠券」页头） -->
     <div class="container pageHead">
-      <Breadcrumb data="优惠券"></Breadcrumb>
-      <span class="mineLink" @click="() => router.push('/account/main/myCoupon')">我的优惠券 ›</span>
+      <h2>领券中心</h2>
+      <div class="headActs">
+        <span class="exLink" @click="() => dialogVisible = true">兑换优惠码</span>
+        <span class="mineLink" @click="() => router.push('/account/main/myCoupon')">我的优惠券 ›</span>
+      </div>
     </div>
     <div class="couponItems container bg-wt">
       <template v-if="couponData.length > 0">
@@ -31,7 +35,7 @@
             <span
               v-if="item.available"
               @click="getCouponData(item, $event)"
-              class="bt"
+              class="bt bt-primary"
               :class="{ 'bt-loading': receivingId === item.id, 'bt-fail': failId === item.id }"
             >{{ receivingId === item.id ? '领取中' : (item.remainCount > 1 ? `还可领 ${item.remainCount} 张` : '立即领取') }}</span>
             <span v-else-if="item.received" @click="() => $router.push('/search/index')" class="bt">去使用</span>
@@ -58,6 +62,59 @@
       @use="onFlipUse"
       @mine="goMine"
     />
+
+    <!-- 兑换码弹窗（自「我的优惠券」迁入，2026-12-02）：
+         预检 + 兑换的交互原样保留，成功反馈复用上面的翻卡浮层 -->
+    <el-dialog
+        v-model="dialogVisible"
+        title="兑换优惠券"
+        width="440px"
+        @closed="resetExchange"
+    >
+      <div class="exchangeCoupon fx"><span>优惠券码：</span>
+        <el-input
+            type="text"
+            v-model="inputVal"
+            maxlength="10"
+            clearable
+            placeholder="请输入 8~10 位兑换码"
+            @input="onCodeInput"
+        />
+      </div>
+
+      <!-- 预检结果：把「会换到什么券、能不能兑」提前摆出来。
+           原来只有点了「兑换」才被一句「超出领取数量」挡住 —— 用户手里只有一串码，
+           既不知道换的是什么券，也不知道自己的额度用在哪了，只会觉得「有效码凭什么不给我」。 -->
+      <div class="exchangePreview" v-if="previewLoading || preview">
+        <div class="pvLoading" v-if="previewLoading">正在查询兑换码…</div>
+        <template v-else>
+          <!-- 只有真的解析出券模板才画券面。码已被使用 / 无效时后端不会填券信息，
+               这时画出来就是一张「优惠券 ¥0」的空卡，比不画更让人困惑。 -->
+          <div class="pvCoupon" v-if="preview.couponId" :class="{ 'is-blocked': !preview.canExchange }">
+            <div class="pvFace">
+              <span class="sym" v-if="previewFace.symbol">{{ previewFace.symbol }}</span><em>{{ previewFace.amount }}</em><span class="unit" v-if="previewFace.unit">{{ previewFace.unit }}</span>
+            </div>
+            <div class="pvInfo">
+              <p class="pvName">{{ previewCopy.title || '优惠券' }}</p>
+              <p class="pvRule" v-if="previewCopy.rule">{{ previewCopy.rule }}</p>
+              <p class="pvTerm" v-if="preview.termDays">领取后 {{ preview.termDays }} 天内有效</p>
+            </div>
+          </div>
+          <p class="pvTip" :class="{ bad: !preview.canExchange }">
+            <template v-if="preview.canExchange">可以兑换，兑完你将持有 {{ preview.userCount + 1 }} 张（每人限领 {{ preview.userLimit }} 张）</template>
+            <template v-else>{{ preview.reason || '暂不可兑换' }}</template>
+          </p>
+        </template>
+      </div>
+
+      <template #footer>
+        <span class="dialog-footer">
+          <div class="bt bt-grey" @click="exchanging ? null : dialogVisible = false">取消</div>
+          <div class="bt" :class="{ 'is-disabled': submitBlocked }"
+               @click="submitBlocked ? null : exchangeCouponHandle()">{{ exchangeBtnText }}</div>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
@@ -66,15 +123,15 @@
 import { errMsg, catchMsg } from '@/utils/request'
 /** 数据导入 **/
 
-import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { onBeforeUnmount, onMounted, ref, shallowRef, computed } from "vue";
 import { useRouter } from 'vue-router';
 import { ElMessage } from "element-plus";
 import { parseDate } from '@/utils/date';
-import { getCollectableCoupon, getCoupon,formatRule } from "@/api/class.js";
-import { isCouponRenderable, couponCopy } from '@/utils/couponEffect';
+// getMyCoupon / exchangeCoupon / previewExchangeCoupon：兑换码链路（自「我的优惠券」迁入，2026-12-02）
+import { getCollectableCoupon, getCoupon, getMyCoupon, exchangeCoupon, previewExchangeCoupon, formatRule } from "@/api/class.js";
+import { isCouponRenderable, couponCopy, couponFace } from '@/utils/couponEffect';
 import { couponScopeText, loadCategoryMap } from '@/utils/couponScope';
 // 组件导入
-import Breadcrumb from "@/components/Breadcrumb.vue";
 import Empty from "@/components/Empty.vue";
 import CouponFlipDialog from "@/components/CouponFlipDialog.vue";
 const router = useRouter();
@@ -238,9 +295,188 @@ const goMine = () => {
   router.push('/account/main/myCoupon');
 };
 
+/* ---------- 兑换码兑换（自「我的优惠券」迁入，2026-12-02） ---------- */
+// 预检 + 兑换的交互逻辑原样保留；成功反馈复用本页的翻卡浮层（flipVisible/flipCoupons）。
+// 这里没有「我的券」列表可刷新：轮询只用来「等券到账再翻卡」，
+// 等不到就降级成「已受理」warning，不汇报一个查不到的成功。
+
+const dialogVisible = ref(false);
+const inputVal = ref('');
+const exchanging = ref(false);
+
+// 输入即查：用户手里只有一串码，不查就只能靠点了「兑换」再被拒绝。
+// 只读接口，不占名额不动库存，可以放心防抖调用。
+const preview = ref(null);
+const previewLoading = ref(false);
+const previewFace = computed(() => couponFace(preview.value || {}));
+// 券名和规则去重，和卡片列表用同一套（运营常把「满299减80」也写进券名）
+const previewCopy = computed(() => {
+  const p = preview.value || {}
+  return couponCopy({...p, rule: formatRule(p)})
+});
+// 预检明确说不能兑换时才禁用按钮；预检没查成（断网/接口异常）不阻断，交给后端给最终结论
+const submitBlocked = computed(() => exchanging.value || (!!preview.value && !preview.value.canExchange));
+const exchangeBtnText = computed(() => {
+  if (exchanging.value) return '兑换中';
+  if (preview.value && !preview.value.canExchange) return '无法兑换';
+  return '兑换';
+});
+
+let previewTimer = 0;
+let previewSeq = 0;
+const onCodeInput = () => {
+  // 输入变了，旧结论立刻作废，避免「改完码还显示上一张券」
+  preview.value = null;
+  previewLoading.value = false;
+  if (previewTimer) window.clearTimeout(previewTimer);
+  const code = String(inputVal.value || '').trim().toUpperCase();
+  // 兑换码是 8~10 位，不足就没必要打接口
+  if (code.length < 8) return;
+  previewTimer = window.setTimeout(() => queryPreview(code), 450);
+};
+
+const queryPreview = async (code) => {
+  const seq = ++previewSeq;
+  previewLoading.value = true;
+  try {
+    const res = await previewExchangeCoupon(code);
+    if (seq !== previewSeq) return;   // 慢请求回来得晚，不能覆盖新输入的结果
+    // 只有拿到完整预检结果才采用。其余情况一律当「没查成」：
+    // 网关对不存在的路由也回 HTTP 200 + {code:0,msg:"请求路径不存在"}，
+    // 如果把它当成「不能兑换」，预检一挂按钮就被禁用，用户连试都试不了。
+    // 预检只是提前告知，最终判定必须由兑换接口做。
+    if (res && res.code === 200 && res.data && res.data.valid !== false) {
+      preview.value = res.data;
+    } else if (res && res.code === 400 && res.msg) {
+      // 400 是后端**主动判定的业务结论**（如码格式不合法 →「无效兑换码」），
+      // 属于可靠信号，必须告诉用户；静默吞掉的话，输错一个字符就是「输入完没任何反应」。
+      // 只有 code:0（网关路由不存在）这类不可靠信号才静默。
+      preview.value = { valid: false, canExchange: false, reason: res.msg };
+    } else {
+      preview.value = null;
+    }
+  } catch (e) {
+    if (seq !== previewSeq) return;
+    // 预检查不了不等于不能兑，清空即可，按钮保持可点
+    preview.value = null;
+  } finally {
+    if (seq === previewSeq) previewLoading.value = false;
+  }
+};
+
+const resetExchange = () => {
+  inputVal.value = '';
+  preview.value = null;
+  previewLoading.value = false;
+  if (previewTimer) window.clearTimeout(previewTimer);
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 拉一份「未使用」券的原始行，用于兑换前后的差集比对。
+ * 归一化（规则/券名去重）和「我的优惠券」列表共用同一套 utils，
+ * 翻卡浮层渲染的是这些字段，必须先加工好再给组件。
+ */
+const EX_FETCH_LIMIT = 1000;
+const fetchMyUnusedCoupons = async () => {
+  const res = await getMyCoupon({ status: 1, pageNo: 1, pageSize: EX_FETCH_LIMIT });
+  if (res && res.code == 200 && res.data) {
+    const list = res.data.list || [];
+    list.forEach((d) => {
+      d.rule = formatRule(d);
+      const copy = couponCopy(d);
+      d.displayTitle = copy.title;
+      d.displayRule = copy.rule;
+    });
+    return { ok: true, list, total: Number(res.data.total) || list.length };
+  }
+  return { ok: false, res };
+};
+
+/**
+ * 兑换成功后找出「新到的那张券」。
+ *
+ * 为什么要轮询：后端 exchangeCoupon 是 Redis Lua（扣码/校验/原子标记）+ MQ 异步落库，
+ * 接口返回 200 只代表受理成功，此刻 user_coupon 表里还没有记录，也不返回 couponId。
+ * 所以只能「兑换前记快照 → 兑换后比对差集」，而且要比对几次等 MQ 消费完。
+ *
+ * ⚠️ 差集必须用 userCouponId，不能用 id：
+ *    id 是券模板 id，同一个兑换码对应的券被两个人兑换时 id 完全相同，差集会算空。
+ */
+const collectFreshCoupons = async (beforeIds) => {
+  for (let i = 0; i < 7; i += 1) {
+    const r = await fetchMyUnusedCoupons().catch(() => null);
+    if (!r || !r.ok) break;
+    const fresh = r.list.filter((d) => !beforeIds.has(d.userCouponId));
+    if (fresh.length) return fresh;
+    await sleep(350);
+  }
+  return [];
+};
+
+const exchangeCouponHandle = async () => {
+  // 兑换码统一去空格转大写：用户从微信里复制过来常带空格或小写
+  const code = String(inputVal.value || '').trim().toUpperCase();
+  if (code === "") {
+    ElMessage({ message: '请输入正确的优惠券码' });
+    return false;
+  }
+  // 兑换按钮连点会发多个请求：Lua 有防重，但前端不该把注定失败的请求发出去
+  if (exchanging.value) return false;
+  exchanging.value = true;
+  try {
+    // 快照失败不阻断兑换，降级成纯文字提示
+    let beforeIds = null;
+    try {
+      const snap = await fetchMyUnusedCoupons();
+      if (snap.ok) beforeIds = new Set(snap.list.map((d) => d.userCouponId));
+    } catch (e) { beforeIds = null; }
+
+    const res = await exchangeCoupon({ code });
+    if (res.code != 200) {
+      ElMessage({
+        message: errMsg(res, '优惠券兑换失败'),
+        type: 'error',
+        grouping: true
+      });
+      return false;
+    }
+    dialogVisible.value = false;
+    inputVal.value = '';
+
+    const fresh = beforeIds ? await collectFreshCoupons(beforeIds) : [];
+    const renderable = fresh.filter(isCouponRenderable);
+    if (renderable.length) {
+      // 浮层本身就是「兑换成功」的反馈，不再叠一条 toast，否则两套反馈互相抢
+      flipCoupons.value = renderable;
+      flipVisible.value = true;
+    } else {
+      // 轮询 2.5s 仍没等到新券。这里**不能**再说「兑换成功」：
+      // 接口 200 只代表受理成功，券有没有落库是另一回事（实测有过「Redis 扣了库存、
+      // 兑换码也标记了，但消费端判重把消息丢掉」的静默丢券）。断然说成功会让用户
+      // 去列表里找不到券，反而更困惑。说「已受理 + 去哪确认」才是准确的说法。
+      ElMessage({
+        message: '兑换请求已受理，券到账可能有延迟，请稍后在「我的优惠券」查看',
+        type: 'warning',
+        duration: 5000
+      });
+    }
+  } catch (err) {
+    ElMessage({
+      message: catchMsg(err, '优惠券兑换失败，请稍后重试') || '优惠券兑换失败',
+      type: 'error',
+      grouping: true
+    });
+  } finally {
+    exchanging.value = false;
+  }
+};
+
 onBeforeUnmount(() => {
   window.clearTimeout(refreshTimer);
   window.clearTimeout(failTimer);
+  window.clearTimeout(previewTimer);
 });
 
 </script>
@@ -248,19 +484,48 @@ onBeforeUnmount(() => {
 
 <style lang="scss"> 
 .discountChoiceWrapper{
-  /* 面包屑与「我的优惠券」同一行：入口贴右上，是这条链路的另一半 */
+  /* 页脚去掉了，底部留出呼吸空间；顶部 36px 给标题一行独立的高度 */
+  padding: 36px 0 48px;
+
+  /* 页头：单行标题 + 右侧入口，底细线。
+     左右 padding 50px 与 .couponItems 的内缩一致 —— 标题左缘对齐卡片左缘、
+     「我的优惠券」右缘对齐卡片右缘，整页才有同一条视觉轴线 */
   .pageHead{
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
+    padding: 0 50px 18px;
+    border-bottom: 1px solid rgba(27, 75, 107, .08);
+    h2{
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+      color: #19232B;
+    }
   }
-  /* 36px 对齐面包屑的文字行（.breadcrumb 的上内边距就是 36） */
   .mineLink{
-    margin-top: 36px;
     font-size: 14px;
     line-height: 20px;
     color: var(--color-font2);
     cursor: pointer;
+    transition: color .15s ease;
+    &:hover{
+      color: var(--color-main);
+    }
+  }
+  .headActs{
+    display: flex;
+    align-items: center;
+    gap: 22px;
+  }
+  /* 兑换码入口：文字链和「我的优惠券」并排（领取在卡上，兑换是低频动作不做成胶囊） */
+  .exLink{
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--color-font2);
+    cursor: pointer;
+    transition: color .15s ease;
     &:hover{
       color: var(--color-main);
     }
@@ -269,7 +534,7 @@ onBeforeUnmount(() => {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    padding: 50px 50px 20px 50px;
+    padding: 36px 50px 30px 50px;
   }
   /* 空状态：与「我的优惠券」页保持同一套写法（Empty 组件 + nodata 容器） */
   .nodata{
@@ -283,13 +548,20 @@ onBeforeUnmount(() => {
   .mainCouponCards{
     width: calc(50% - 20px);
     background: #FFFFFF;
-    border: 1px solid #EEEEEE;
+    border: 1px solid rgba(27, 75, 107, .08);
     border-left:none;
-    border-radius: 8px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(27, 75, 107, .05);
+    transition: transform .18s ease, box-shadow .18s ease;
     margin-bottom: 30px;
     margin-right: 40px;
     &:nth-child(2n){
       margin-right: 0;
+    }
+    /* 悬停轻抬：让「每张券是一张可以点的卡」有可感知的反馈 */
+    &:hover{
+      transform: translateY(-3px);
+      box-shadow: 0 10px 24px rgba(27, 75, 107, .10);
     }
     /* 正在「飞出去」的那张：浮层的飞行副本起点和它完全重合，
        这里必须在同一帧让位，读起来才是「同一张卡变深色、然后飞向屏幕中央」。
@@ -301,7 +573,11 @@ onBeforeUnmount(() => {
     .price{
       width: 167px;
       height: 150px;
-      background:url('@/assets/bg_yhq1.svg') center center no-repeat;
+      /* 在红色券面 SVG 上叠一层光效渐变：左上提亮、右下压暗，
+         价签从「一块平涂的红色」变成有一点体积感 */
+      background:
+        linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .08) 100%),
+        url('@/assets/bg_yhq1.svg') center center no-repeat;
       background-size: cover;
       display: flex;
       flex-direction: column;
@@ -358,6 +634,38 @@ onBeforeUnmount(() => {
         text-align: center;
         height: 40px;
         border-radius: 20px;
+        font-size: 14px;
+        transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+      }
+      /* 可领的券：红色渐变，呼应左侧券面 —— 「领」是这页唯一的主动作，
+         用券面同色系把它从一排按钮里顶出来（.bt-primary 在模板里挂在 available 的按钮上） */
+      span.bt-primary{
+        background: linear-gradient(135deg, #F2705B 0%, #E0473C 100%);
+        box-shadow: 0 6px 14px rgba(224, 71, 60, .26);
+        &:hover{
+          background: linear-gradient(135deg, #EE6450 0%, #D63E33 100%);
+          transform: translateY(-1px);
+          box-shadow: 0 8px 18px rgba(224, 71, 60, .32);
+        }
+        &:active{
+          transform: translateY(0);
+          box-shadow: 0 4px 10px rgba(224, 71, 60, .24);
+        }
+      }
+      /* 去使用（已领过 / 次要操作）：白底描边，降一档，不和「领取」抢注意力。
+         覆盖全局 .bt 的实心深蓝底 */
+      span.bt:not(.bt-primary):not(.bt-grey){
+        background: #FFFFFF;
+        color: var(--color-main);
+        box-shadow: inset 0 0 0 1px rgba(27, 75, 107, .28);
+        &:hover{
+          background: rgba(27, 75, 107, .05);
+          color: var(--color-main);
+        }
+        &:active{
+          background: rgba(27, 75, 107, .10);
+          color: var(--color-main);
+        }
       }
       /* 还能领、但手里也有未使用券时的次要入口 */
       .useLink{
@@ -412,5 +720,97 @@ onBeforeUnmount(() => {
     animation: none;
     box-shadow: 0 0 0 2px rgba(206, 76, 76, 0.55);
   }
+}
+
+/* ---------- 兑换码弹窗（自 personal/index.scss 迁入，2026-12-02） ----------
+   el-dialog 默认 teleport 到 body，样式必须是全局规则才能命中。
+   「我的优惠券」不再有兑换弹窗，那边的样式段已同步移除 */
+.exchangeCoupon{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    span{
+        white-space: nowrap;
+        font-size: 14px;
+    }
+}
+.exchangePreview{
+    margin-top: 18px;
+    .pvLoading{
+        font-size: 13px;
+        color: var(--color-font3);
+    }
+    .pvCoupon{
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        background: #FFF9F0;
+        border: 1px solid #F3E3C8;
+        &.is-blocked{
+            background: #FAFAFA;
+            border-color: #EAEAEA;
+            .pvFace{ color: #9A9A9A; }
+        }
+    }
+    .pvFace{
+        min-width: 88px;
+        text-align: center;
+        color: #C0392B;
+        font-weight: 600;
+        font-style: normal;
+        .sym{ font-size: 14px; }
+        em{
+            font-style: normal;
+            font-size: 30px;
+            line-height: 1;
+        }
+        .unit{ font-size: 13px; }
+    }
+    .pvInfo{
+        flex: 1;
+        min-width: 0;
+        .pvName{
+            font-size: 15px;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+        .pvRule{
+            font-size: 13px;
+            color: var(--color-font3);
+            margin-bottom: 4px;
+        }
+        .pvTerm{
+            font-size: 12px;
+            color: var(--color-font3);
+        }
+    }
+    .pvTip{
+        margin-top: 10px;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #B07C22;
+        &.bad{ color: #C0392B; }
+    }
+}
+/* 弹窗底部按钮：personal/index.scss 里有一份同规则的 .dialog-footer（mySet 等弹窗在用），
+   那份挂在 /account 外壳下，领券中心页加载不到，这里给兑换弹窗自己带一份 */
+.dialog-footer{
+    display: flex;
+    justify-content: flex-end;
+    .bt{
+        width: 80px;
+        height: 36px;
+        line-height: 36px;
+        font-size: 14px;
+        margin-left: 20px;
+        border-radius: 4px;
+    }
+    // 预检判定不能兑换时的禁用态
+    .bt.is-disabled{
+        opacity: .5;
+        cursor: not-allowed;
+    }
 }
 </style>

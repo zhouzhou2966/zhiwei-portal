@@ -3,13 +3,12 @@
   <div class="couponWrapper">
     <div class="personalCards">
       <!-- 页头：左标题、右入口。
-           原来右侧只有「兑换 / 使用说明」两个文字链，而领券入口在首页右下角的礼包球里 ——
-           领完券的人站到这个页面上，没有任何一条路能回到领券中心。反向入口放在这里。 -->
+           兑换优惠码已迁到领券中心（2026-12-02）—— 兑换是「获取券」的动作，和领取同类，
+           入口归领券中心；这里只留持券管理相关的高频出口 -->
       <div class="couponHead">
         <h2 class="cpTitle">我的优惠券</h2>
         <div class="cpActs">
           <span class="cpGo" @click="() => $router.push('/main/coupon')">领券中心 ›</span>
-          <span class="cpLink" @click="() => dialogVisible = true">兑换优惠码</span>
           <span class="cpLink" @click="() => $router.push({path: '/account/main/myCouponExplain'})">使用说明</span>
         </div>
       </div>
@@ -69,67 +68,6 @@
         </div>
       </div>
     </div>
-    <el-dialog
-        v-model="dialogVisible"
-        title="兑换优惠券"
-        width="440px"
-        @closed="resetExchange"
-    >
-      <div class="exchangeCoupon fx"><span>优惠券码：</span>
-        <el-input
-            type="text"
-            v-model="inputVal"
-            maxlength="10"
-            clearable
-            placeholder="请输入 8~10 位兑换码"
-            @input="onCodeInput"
-        />
-      </div>
-
-      <!-- 预检结果：把「会换到什么券、能不能兑」提前摆出来。
-           原来只有点了「兑换」才被一句「超出领取数量」挡住 —— 用户手里只有一串码，
-           既不知道换的是什么券，也不知道自己的额度用在哪了，只会觉得「有效码凭什么不给我」。 -->
-      <div class="exchangePreview" v-if="previewLoading || preview">
-        <div class="pvLoading" v-if="previewLoading">正在查询兑换码…</div>
-        <template v-else>
-          <!-- 只有真的解析出券模板才画券面。码已被使用 / 无效时后端不会填券信息，
-               这时画出来就是一张「优惠券 ¥0」的空卡，比不画更让人困惑。 -->
-          <div class="pvCoupon" v-if="preview.couponId" :class="{ 'is-blocked': !preview.canExchange }">
-            <div class="pvFace">
-              <span class="sym" v-if="previewFace.symbol">{{ previewFace.symbol }}</span><em>{{ previewFace.amount }}</em><span class="unit" v-if="previewFace.unit">{{ previewFace.unit }}</span>
-            </div>
-            <div class="pvInfo">
-              <p class="pvName">{{ previewCopy.title || '优惠券' }}</p>
-              <p class="pvRule" v-if="previewCopy.rule">{{ previewCopy.rule }}</p>
-              <p class="pvTerm" v-if="preview.termDays">领取后 {{ preview.termDays }} 天内有效</p>
-            </div>
-          </div>
-          <p class="pvTip" :class="{ bad: !preview.canExchange }">
-            <template v-if="preview.canExchange">可以兑换，兑完你将持有 {{ preview.userCount + 1 }} 张（每人限领 {{ preview.userLimit }} 张）</template>
-            <template v-else>{{ preview.reason || '暂不可兑换' }}</template>
-          </p>
-        </template>
-      </div>
-
-      <template #footer>
-        <span class="dialog-footer">
-          <div class="bt bt-grey" @click="exchanging ? null : dialogVisible = false">取消</div>
-          <div class="bt" :class="{ 'is-disabled': submitBlocked }"
-               @click="submitBlocked ? null : exchangeCouponHandle()">{{ exchangeBtnText }}</div>
-        </span>
-      </template>
-    </el-dialog>
-
-    <!-- 兑换成功后的翻卡浮层。
-         兑换是这套动效**语义最吻合**的场景：用户输入一串码时并不知道会得到什么券，
-         翻开的确实是新信息。原来这里只有一条「优惠券兑换成功」的 toast，
-         等于把唯一一个天然带「惊喜」的时刻白白用掉了。 -->
-    <CouponFlipDialog
-        v-model:visible="flipVisible"
-        :coupons="flipCoupons"
-        :mine-entry="false"
-        @use="onFlipUse"
-    />
   </div>
 </template>
 <script setup>
@@ -140,15 +78,14 @@ import {ElMessage} from "element-plus";
 // errMsg 取业务失败文案（禁止写 res.data.msg）；catchMsg 取网络层失败文案
 import {errMsg, catchMsg} from "@/utils/request";
 import RetryButton from "@/components/RetryButton.vue";
-import {getMyCoupon, exchangeCoupon, previewExchangeCoupon, formatRule} from "@/api/class.js";
-import {couponCopy, couponFace, isCouponRenderable, couponExpiringSoon} from "@/utils/couponEffect";
+import {getMyCoupon, formatRule} from "@/api/class.js";
+import {couponCopy, couponExpiringSoon} from "@/utils/couponEffect";
 import {useRoute, useRouter} from "vue-router";
 import {dataCacheStore} from "@/store"
 
 // 组件导入
 import TableSwitchBar from "./components/TableSwitch.vue";
 import CouponCards from "@/components/CouponCards.vue";
-import CouponFlipDialog from "@/components/CouponFlipDialog.vue";
 import Empty from "@/components/Empty.vue";
 
 const route = useRoute()
@@ -311,173 +248,6 @@ const getMyCouponData = async (silent = false) => {
     refreshing.value = false
   }
 }
-
-// 兑换优惠券
-const dialogVisible = ref(false)
-const inputVal = ref('')
-const exchanging = ref(false)
-// 兑换成功后的翻卡浮层
-const flipVisible = ref(false)
-const flipCoupons = ref([])
-
-/* ---------- 兑换码预检 ---------- */
-// 输入即查：用户手里只有一串码，不查就只能靠点了「兑换」再被拒绝。
-// 只读接口，不占名额不动库存，可以放心防抖调用。
-const preview = ref(null)
-const previewLoading = ref(false)
-const previewFace = computed(() => couponFace(preview.value || {}))
-// 券名和规则去重，和卡片列表用同一套（运营常把「满299减80」也写进券名）
-const previewCopy = computed(() => {
-  const p = preview.value || {}
-  return couponCopy({...p, rule: formatRule(p)})
-})
-// 预检明确说不能兑时才禁用按钮；预检没查成（断网/接口异常）不阻断，交给后端给最终结论
-const submitBlocked = computed(() => exchanging.value || (!!preview.value && !preview.value.canExchange))
-const exchangeBtnText = computed(() => {
-  if (exchanging.value) return '兑换中'
-  if (preview.value && !preview.value.canExchange) return '无法兑换'
-  return '兑换'
-})
-
-let previewTimer = 0
-let previewSeq = 0
-const onCodeInput = () => {
-  // 输入变了，旧结论立刻作废，避免「改完码还显示上一张券」
-  preview.value = null
-  previewLoading.value = false
-  if (previewTimer) window.clearTimeout(previewTimer)
-  const code = String(inputVal.value || '').trim().toUpperCase()
-  // 兑换码是 8~10 位，不足就没必要打接口
-  if (code.length < 8) return
-  previewTimer = window.setTimeout(() => queryPreview(code), 450)
-}
-
-const queryPreview = async (code) => {
-  const seq = ++previewSeq
-  previewLoading.value = true
-  try {
-    const res = await previewExchangeCoupon(code)
-    if (seq !== previewSeq) return   // 慢请求回来得晚，不能覆盖新输入的结果
-    // 只有拿到完整预检结果才采用。其余情况一律当「没查成」：
-    // 网关对不存在的路由也回 HTTP 200 + {code:0,msg:"请求路径不存在"}，
-    // 如果把它当成「不能兑换」，预检一挂按钮就被禁用，用户连试都试不了。
-    // 预检只是提前告知，最终判定必须由兑换接口做。
-    if (res && res.code === 200 && res.data && res.data.valid !== false) {
-      preview.value = res.data
-    } else if (res && res.code === 400 && res.msg) {
-      // 400 是后端**主动判定的业务结论**（如码格式不合法 →「无效兑换码」），
-      // 属于可靠信号，必须告诉用户；静默吞掉的话，输错一个字符就是「输入完没任何反应」。
-      // 只有 code:0（网关路由不存在）这类不可靠信号才静默。
-      preview.value = { valid: false, canExchange: false, reason: res.msg }
-    } else {
-      preview.value = null
-    }
-  } catch (e) {
-    if (seq !== previewSeq) return
-    // 预检查不了不等于不能兑，清空即可，按钮保持可点
-    preview.value = null
-  } finally {
-    if (seq === previewSeq) previewLoading.value = false
-  }
-}
-
-const resetExchange = () => {
-  inputVal.value = ''
-  preview.value = null
-  previewLoading.value = false
-  if (previewTimer) window.clearTimeout(previewTimer)
-}
-
-const delay = (ms) => new Promise(r => setTimeout(r, ms))
-
-/**
- * 兑换成功后找出「新到的那张券」。
- *
- * 为什么要轮询：后端 exchangeCoupon 是 Redis Lua（扣码/校验/原子标记）+ MQ 异步落库，
- * 接口返回 200 只代表受理成功，此刻 user_coupon 表里还没有记录，也不返回 couponId。
- * 所以只能「兑换前记快照 → 兑换后比对差集」，而且要比对几次等 MQ 消费完。
- *
- * ⚠️ 差集必须用 userCouponId，不能用 id：
- *    id 是券模板 id，同一个兑换码对应的券被两个人兑换时 id 完全相同，差集会算空。
- */
-const collectFreshCoupons = async (beforeIds) => {
-  for (let i = 0; i < 7; i += 1) {
-    const r = await fetchMyCouponList(1).catch(() => null)
-    if (!r || !r.ok) break
-    const fresh = r.list.filter(d => !beforeIds.has(d.userCouponId))
-    if (fresh.length) {
-      // 兑到的券一定在「未使用」，顺手把页签切回去，否则用户停在已使用 tab 上会以为没到账
-      actId.value = 1
-      applyList(r)
-      return fresh
-    }
-    await delay(350)
-  }
-  return []
-}
-
-const exchangeCouponHandle = async () => {
-  // 兑换码统一去空格转大写：用户从微信里复制过来常带空格或小写
-  const code = String(inputVal.value || '').trim().toUpperCase()
-  if (code === "") {
-    ElMessage({message: '请输入正确的优惠券码'});
-    return false
-  }
-  // 兑换按钮连点会发多个请求：Lua 有防重，但前端不该把注定失败的请求发出去
-  if (exchanging.value) return false
-  exchanging.value = true
-  try {
-    // 快照失败不阻断兑换，降级成原来的纯 toast
-    let beforeIds = null
-    try {
-      const snap = await fetchMyCouponList(1)
-      if (snap.ok) beforeIds = new Set(snap.list.map(d => d.userCouponId))
-    } catch (e) { beforeIds = null }
-
-    const res = await exchangeCoupon({ code })
-    if (res.code != 200) {
-      ElMessage({
-        message: errMsg(res, '优惠券兑换失败'),
-        type: 'error',
-        grouping: true
-      })
-      return false
-    }
-    dialogVisible.value = false
-    inputVal.value = ''
-
-    const fresh = beforeIds ? await collectFreshCoupons(beforeIds) : []
-    const renderable = fresh.filter(isCouponRenderable)
-    if (renderable.length) {
-      // 浮层本身就是「兑换成功」的反馈，不再叠一条 toast，否则两套反馈互相抢
-      flipCoupons.value = renderable
-      flipVisible.value = true
-    } else {
-      // 轮询 2.5s 仍没等到新券。这里**不能**再说「兑换成功」：
-      // 接口 200 只代表受理成功，券有没有落库是另一回事（实测有过「Redis 扣了库存、
-      // 兑换码也标记了，但消费端判重把消息丢掉」的静默丢券）。断然说成功会让用户
-      // 去列表里找不到券，反而更困惑。说「已受理 + 去哪确认」才是准确的说法。
-      ElMessage({
-        message: '兑换请求已受理，券到账可能有延迟，请稍后在「我的优惠券」查看',
-        type: 'warning',
-        duration: 5000
-      })
-      getMyCouponData()
-    }
-  } catch (err) {
-    // 原来这里写的是「订单列表请求失败！」—— 兑换接口的报错挂了个订单列表的文案
-    ElMessage({
-      message: catchMsg(err, '优惠券兑换失败，请稍后重试') || '优惠券兑换失败',
-      type: 'error',
-      grouping: true
-    })
-  } finally {
-    exchanging.value = false
-  }
-}
-
-// 「去使用」跳搜索页：和领券页一致，不要跳「我的优惠券」（刚兑完 MQ 可能还没落库）
-const onFlipUse = () => router.push('/search/index')
 
 </script>
 <style lang="scss" src="./index.scss"></style>
