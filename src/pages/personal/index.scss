@@ -8,6 +8,9 @@
 @use './style/mySet.scss';
 // 个人中心架构页面 样式
 .personalWrapper{
+    // 页面底统一浅灰：去掉页脚后 /account 整页是白的，顶栏、卡片、背景糊成一张纸。
+    // 灰底让白卡浮起来（订单列表/详情页本来就是这个做法，这里补齐其余页面）
+    background: #F6F7F9;
     // 父级（layoutsWrapper）在个人中心下被锁成 100vh + overflow:hidden，
     // 这里作为 flex 子项吃掉「顶栏与页脚之间」的剩余高度，min-height:0 是让内部
     // overflow 真正生效的必要条件（flex 子项默认 min-height:auto 会撑破容器）
@@ -31,6 +34,13 @@
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
+        // 纵向 flex：页根靠 flex 拉伸到底，替代 min-height:100% ——
+        // layoutsWrapper → personalWrapper → acctShell 全是 auto / min-height 的链，
+        // 百分比 min-height 解析不出来（computed 显示 100%、实际只按内容高），
+        // 内容少的页面白卡就悬在半截，灰底一露就是「页面没排完」。
+        // flex 不依赖百分比解析，短内容拉伸填满、长内容照常撑开滚动
+        display: flex;
+        flex-direction: column;
         // 学习中心：内容区白底铺满（用户反馈「白色背景铺满好看一点」）——
         // 页头和卡片不再悬在雾蓝渐变上，侧栏一侧的渐变保持不变。
         // 选择器挂在 .personalBg（只有 /personal 会加）上，个人中心 /account 不受影响。
@@ -62,11 +72,11 @@
         background-color: #fff;
         border-radius: 8px;
     }
-    // 数据少的页面（我的订单 / 优惠券 / 考试 / 积分）白卡只到内容高度，
-    // 下面露一大片雾蓝渐变底，看起来像页面没加载完。让内容区根节点至少撑满一屏，
-    // 白底自然铺到底。
+    // 数据少的页面（我的订单 / 优惠券 / 考试 / 积分）页根拉伸填满内容区，
+    // 白卡一路铺到底，下面不再露一截灰底（flex 拉伸，见 .personalMain 的注释）
     .personalMain > *{
-        min-height: 100%;
+        flex: 1 0 auto;
+        min-height: 0;
         box-sizing: border-box;
     }
     // 白底挂在 .personalCards 上的「单卡页面」：再让卡片本身撑满根节点，白底才铺得下去。
@@ -160,78 +170,9 @@
         cursor: not-allowed;
     }
 }
-/* ---------- 兑换弹窗：兑换码预检结果 ---------- */
-// 兑换码是盲盒：用户手里只有一串码。不预检的话只能点了兑换再被「超出领取数量」挡住，
-// 既不知道换的是什么券，也不知道自己的额度用在哪了。这里把券面和限制提前摆出来。
-.exchangeCoupon{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    span{
-        white-space: nowrap;
-        font-size: 14px;
-    }
-}
-.exchangePreview{
-    margin-top: 18px;
-    .pvLoading{
-        font-size: 13px;
-        color: var(--color-font3);
-    }
-    .pvCoupon{
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        padding: 14px 16px;
-        border-radius: 8px;
-        background: #FFF9F0;
-        border: 1px solid #F3E3C8;
-        &.is-blocked{
-            background: #FAFAFA;
-            border-color: #EAEAEA;
-            .pvFace{ color: #9A9A9A; }
-        }
-    }
-    .pvFace{
-        min-width: 88px;
-        text-align: center;
-        color: #C0392B;
-        font-weight: 600;
-        font-style: normal;
-        .sym{ font-size: 14px; }
-        em{
-            font-style: normal;
-            font-size: 30px;
-            line-height: 1;
-        }
-        .unit{ font-size: 13px; }
-    }
-    .pvInfo{
-        flex: 1;
-        min-width: 0;
-        .pvName{
-            font-size: 15px;
-            font-weight: 500;
-            margin-bottom: 6px;
-        }
-        .pvRule{
-            font-size: 13px;
-            color: var(--color-font3);
-            margin-bottom: 4px;
-        }
-        .pvTerm{
-            font-size: 12px;
-            color: var(--color-font3);
-        }
-    }
-    .pvTip{
-        margin-top: 10px;
-        font-size: 13px;
-        line-height: 1.6;
-        color: #B07C22;
-        &.bad{ color: #C0392B; }
-    }
-}
+/* ---------- 兑换弹窗样式已迁至 pages/main/coupon.vue（2026-12-02） ----------
+   兑换码入口挪到领券中心后，「我的优惠券」不再挂兑换弹窗；
+   el-dialog teleport 到 body，样式跟组件走。.dialog-footer 保留 —— mySet 等弹窗还在用 */
 // 子页标题行：返回箭头贴在标题左边（箭头见 components/BackArrow.vue）
 // 用在「优惠券说明 / 考试批阅 / 订单详情」这类不用 CardsTitle 的页面标题上
 .withBack{
