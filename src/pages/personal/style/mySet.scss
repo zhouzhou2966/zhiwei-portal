@@ -1,5 +1,7 @@
 .mySetWrapper{
-    padding-right: 120px !important;
+    // 原来这里 padding-right:120px —— 是给旧布局（表单窄、头像挤在右侧）留的余量，
+    // 实际效果是头像离卡片右边缘还有 88px 空白，左侧表单却贴着 30px，左右不对称。
+    // 去掉后头像贴齐卡片内边距，和左侧表单同一对轴线。
     .avatar-uploader .el-upload {
             border-radius: 6px;
         cursor: pointer;
@@ -27,21 +29,26 @@
             text-align: center;
         }
         .uploadBut{
-            background: var(--color-background3);
-            color: var(--color-font1);
+            // 次要动作：白底 + 发丝描边（与领券中心「去使用」同款）。
+            // 原来是实心米色块，和「更新信息」的主色实心按钮抢视觉重量
+            background: #fff;
+            border: 1px solid var(--color-background2);
+            color: var(--color-font2);
             width: 114px;
-            line-height: 40px;
-            border-radius: 20px;
+            line-height: 38px;
+            border-radius: 8px;
             font-size: 14px;
             text-align: center;
             margin-top: 20px;
+            transition: border-color .18s, color .18s;
             &:hover{
-                color: var(--color-font1);
-                background-color: var(--color-background6);
+                color: var(--color-main);
+                border-color: var(--color-main);
+                background-color: #fff;
             }
             &:active{
-                color: var(--color-font1);
-                background-color: var(--color-background6);
+                color: var(--color-main);
+                background-color: #fff;
             }
         }
         .avatar {
@@ -55,20 +62,27 @@
         }
         .item{
         margin-right: 70px;
-        margin-bottom: 40px;
+        // 40px 行距把三个字段拉得像三块孤岛，28 更紧凑，头像块也能和表单同高
+        margin-bottom: 28px;
         .lab{
             display: inline-block;
             width: 80px;
             line-height: 40px;
+        }
+        // 昵称输入框原来是全局 el-input 的 200px，字段只有三个却挤在左上角一小块，
+        // 拉宽到 320 让「一行占满一栏」，不再像被截断
+        .el-input{
+            width: 320px;
         }
         .radioGroup{
             display: flex;
             flex-wrap: nowrap;
         }
         .bt{
-            width: 146px;
+            // 全站主按钮统一 8px 圆角；原来 2px 是门户 1.0 的遗留，在这页格外突兀
+            width: 120px;
             height: 40px;
-            border-radius: 2px;
+            border-radius: 8px;
         }
         }
         .set{

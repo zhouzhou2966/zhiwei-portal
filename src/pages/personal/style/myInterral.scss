@@ -12,9 +12,11 @@
         margin-bottom: 18px;
     }
     .stat{
-        background: var(--color-background5);
-        border-radius: 10px;
-        padding: 14px 20px;
+        // 原来用 --color-background5（#FCFAF6 暖米），落在白卡里像三块泛黄的纸，
+        // 与订单/券页的冷灰体系打架。统一成 #F6F7F9，圆角 10→12 对齐新卡片语言
+        background: #F6F7F9;
+        border-radius: 12px;
+        padding: 16px 20px;
     }
     .statLabel{
         font-size: 13px;
@@ -41,10 +43,13 @@
     // 日历包进自己的卡片：白卡里再摊一片无边框格子，读起来像「一堆内容在一起」，
     // 边界是靠容器给的
     .calendar{
-        border: 1px solid var(--color-background2);
-        border-radius: 10px;
+        // 发丝线 + 12 圆角 + 极轻投影：与领券中心/订单卡同一套容器语言
+        // （原来是 --color-background2 暖米实线 + 10 圆角，白卡里几乎看不见边界）
+        border: 1px solid rgba(27, 75, 107, .08);
+        border-radius: 12px;
         padding: 18px 24px 20px;
         background: #fff;
+        box-shadow: 0 2px 10px rgba(27, 75, 107, .04);
     }
     .listCont{
        // 获取积分：5 行 × ~53 ≈ 265，三态同高
@@ -65,10 +70,11 @@
          }
          // 任务列表 / 榜单各自包卡片，和日历同一套容器语言
          .tab{
-            border: 1px solid var(--color-background2);
-            border-radius: 10px;
+            border: 1px solid rgba(27, 75, 107, .08);
+            border-radius: 12px;
             padding: 4px 18px 6px;
             background: #fff;
+            box-shadow: 0 2px 10px rgba(27, 75, 107, .04);
             .item{
                 display: flex;
                 align-items: center;
@@ -112,10 +118,11 @@
          }
          // 榜单容器（组件本身无边框，边界由使用处给，天梯榜页不受影响）
          .integralRankTab{
-            border: 1px solid var(--color-background2);
-            border-radius: 10px;
+            border: 1px solid rgba(27, 75, 107, .08);
+            border-radius: 12px;
             padding: 6px 14px;
             background: #fff;
+            box-shadow: 0 2px 10px rgba(27, 75, 107, .04);
          }
        }
     }
